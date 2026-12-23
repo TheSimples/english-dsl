@@ -17,3 +17,22 @@ assert(parse('TEST "x\nQUESTION "a"\nTYPE single').errors.length >= 2);
 const user = parse('TEST "t"\nTHEORY\nSECTION "IN"\nTEXT "a"\nSECTION "AT"\nTEXT "b"\nEND\nEND\nQUESTION "q"\nTYPE text\nANSWER "a"\nEND');
 assert.deepStrictEqual(user.errors, []);
 console.log('OK');
+
+// Регресії
+const errs = s => parse(s).errors.map(e => e.message).join('; ');
+const fx = parse(readFileSync(new URL('./fixtures/in-on-at.dsl', import.meta.url), 'utf8'));
+assert.deepStrictEqual(fx.errors, []);
+assert.strictEqual(fx.doc.tasks.length, 2);
+assert.strictEqual(fx.doc.tasks[0].question, 'Where does Tom live?');
+const m = fx.doc.tasks[1];
+assert(check(m, ['Перебування всередині', 'Місяці та роки', 'Поверхня']));
+assert(!check(m, ['Поверхня', 'Місяці та роки', 'Перебування всередині']));
+assert(!check(m, ['Місяці та роки', 'Місяці та роки', 'Поверхня']));
+const ok = 'QUESTION "q"\nTYPE text\nANSWER "a"\nEND';
+assert.strictEqual(errs(`TEST "t"\nTHEORY\nSECTION "a"\nTEXT "b"\nEND\n${ok}`), '');
+assert.match(errs(`TEST "t"\nTHEORY\nTEXT "b"\n${ok}`), /THEORY не закритий/);
+assert.match(errs('TEST "t"\nQUESTION "q"\nANSWER "a"\nEND'), /Не вказано TYPE/);
+assert.match(errs(`TEST "t"\nQUESTION "a"\nTYPE single\nQUESTION "b"\n${ok}`), /не закрите/);
+assert.match(errs('TEST "t"\nQUESTION "a"\nTYPE reading\nTEXT "x"\nQUESTION "b"\nTYPE text\nANSWER "a"\nEND'), /не закрите/);
+assert.match(errs(`TEST "t"\nQUESTION "a"\nTYPE text\nANSWER "a"\nTHEORY\nEND\n${ok}`), /не закрите/);
+console.log('Regressions OK');

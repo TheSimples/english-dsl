@@ -37,7 +37,7 @@ export default function Player({ doc, onFinish }) {
     return <div className="card"><h2>Результат: {Math.round(got / points * 100)}%</h2>
       <p>Правильно: {ok}. Неправильно або пропущено: {total - ok}. Бали: {got} з {points}.</p>
       {ok < total && <h3>Помилки</h3>}
-      {doc.tasks.map((t, n) => !right[n] && <div className="bad feedback" key={n}><b>{n + 1}. {t.prompt}</b><br />{t.text || t.front}<br />Правильна відповідь: {solution(t)}<br />{t.explanation}</div>)}
+      {doc.tasks.map((t, n) => !right[n] && <div className="bad feedback" key={n}><b>{n + 1}. {t.prompt}</b><br />{t.text || t.front}<br />{t.question && <>{t.question}<br /></>}Правильна відповідь: {solution(t)}<br />{t.explanation}</div>)}
       <button className="primary" onClick={restart}>Пройти ще раз</button></div>;
   }
 

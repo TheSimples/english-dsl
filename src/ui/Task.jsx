@@ -58,6 +58,7 @@ export default function Task({ q, value, onChange, locked }) {
     {q.speak && <div className="row"><button onClick={() => speak(q.speak)}>🔊 Прослухати</button><button onClick={() => speak(q.speak, true)}>🐢 Повільно</button></div>}
     {q.audio && <audio controls src={q.audio} />}
     {q.text && t !== 'fill' && <p className="sentence">{q.text}</p>}
+    {q.question && <h4>{q.question}</h4>}
     {body}
     {q.hint && <details><summary>Підказка</summary>{q.hint}</details>}
   </div>;

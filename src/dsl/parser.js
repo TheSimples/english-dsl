@@ -17,7 +17,7 @@ function args(s, fail) {
 
 export function parse(source) {
   const doc = { version:1, title:'', description:'', category:'Grammar', level:'A1', theory:[], tasks:[] };
-  const errors = []; let q = null, theory = false, section = false, line = 0;
+  const errors = []; let q = null, theory = false, section = false, ended = false, line = 0;
   const fail = (message, at = line) => errors.push({ line: at, message });
   source.split(/\r?\n/).forEach((raw, i) => {
     line = i + 1;
@@ -25,13 +25,22 @@ export function parse(source) {
     const key = s.split(/\s/)[0]; const a = args(s.slice(key.length), fail); const v = a[0] ?? '';
     if (key === 'END') {
       if (q) { validate(q, fail); doc.tasks.push(q); q = null; }
-      else if (section) section = false;
+      else if (section) { section = false; ended = true; }
       else if (theory) theory = false;
       else fail('Зайвий END');
       return;
     }
+    // Другий QUESTION у reading — це запитання до тексту, а не нове завдання
+    if (key === 'QUESTION' && q?.type === 'reading' && q.text && !q.question && !q.options.length && !q.answers.length) {
+      q.question = v; return;
+    }
+    if (key === 'QUESTION' || key === 'THEORY') {
+      if (q) { fail('Попереднє завдання не закрите командою END'); q = null; }
+    }
+    if (key === 'THEORY') { theory = true; section = ended = false; return; }
     if (key === 'QUESTION') {
-      if (q) fail('Попереднє завдання не закрите командою END');
+      // END, що закрив останню SECTION, може бути єдиним END блоку THEORY
+      if (theory && !ended) fail('Блок THEORY не закритий командою END');
       theory = section = false;
       q = { line, prompt:v, type:'', text:'', options:[], answers:[], pairs:[], items:[], attempts:0, points:1, shuffle:false };
       return;
@@ -39,11 +48,13 @@ export function parse(source) {
     if (theory) {
       if (!THEORY.includes(key)) return fail(`Невідома команда в теорії: ${key}`);
       if (key === 'SECTION') section = true;
+      ended = false;
       doc.theory.push({ k:key.toLowerCase(), v, x:a.slice(1) });
       return;
     }
     if (q) {
-      if (key === 'TYPE') { q.type = v.toLowerCase(); if (!TYPES.includes(q.type)) fail(`Невідомий тип: ${v}`); }
+      if (key === 'TYPE' && q.question && q.type !== v.toLowerCase()) fail('Попереднє завдання не закрите командою END');
+      else if (key === 'TYPE') { q.type = v.toLowerCase(); if (!TYPES.includes(q.type)) fail(`Невідомий тип: ${v}`); }
       else if (key === 'TEXT') q.text += (q.text ? '\n' : '') + v;
       else if (key === 'OPTION') q.options.push({ text:v, correct:a[1] === 'CORRECT' });
       else if (key === 'PAIR') a.length === 2 ? q.pairs.push(a) : fail('PAIR потребує два значення в лапках');
@@ -57,12 +68,11 @@ export function parse(source) {
     if (key === 'DSL') { doc.version = Number(v); if (!(doc.version <= DSL_VERSION)) fail(`Версія DSL ${v} не підтримується`); }
     else if (key === 'TEST') doc.title = v;
     else if (['DESCRIPTION','CATEGORY','LEVEL'].includes(key)) doc[key.toLowerCase()] = v;
-    else if (key === 'THEORY') theory = true;
     else fail(`Невідома команда: ${key}`);
   });
   if (!doc.title) fail('Відсутня назва: TEST "..."', 1);
   if (q) fail('Завдання не закрите командою END', q.line);
-  if (theory) fail('Блок THEORY не закритий командою END');
+  if (theory && !ended) fail('Блок THEORY не закритий командою END');
   if (!doc.tasks.length) fail('Додайте хоча б одне завдання (QUESTION)');
   return { doc, errors };
 }
@@ -90,7 +100,10 @@ export function check(q, r) {
   if (r === undefined) return false;
   if (q.type === 'flashcard') return r === 'know';
   if (q.type === 'truefalse') return r === q.answers[0].toLowerCase();
-  if (q.type === 'matching') return q.pairs.every((p, i) => r[i] === p[1]);
+  if (q.type === 'matching') {
+    const key = list => JSON.stringify(list.map(x => JSON.stringify(x)).sort());
+    return key(q.pairs.map((p, i) => [p[0], r[i] ?? null])) === key(q.pairs);
+  }
   if (q.type === 'ordering') return r.length === q.items.length && r.every((n, i) => q.items[n] === q.items[i]);
   if (q.type === 'fill') return q.answers.every((a, i) => match(r[i], a));
   if (q.options.length) return q.options.every((o, i) => o.correct === [].concat(r).includes(i));
